@@ -1,0 +1,15 @@
+modelo-derrame-mapocho/
+├── data/
+│   ├── raw/                   # CSV originales (DGA caudales, SISS manganeso, SMA)
+│   └── processed/             # Series de tiempo limpias y sincronizadas
+├── notebooks/
+│   └── 01_simulacion_base.ipynb  # Análisis exploratorio y calibración
+├── results/
+│   └── figuras/               # Gráficos exportados de plumas y curvas de paso
+├── src/
+│   ├── hydrology.py           # Motor 1D de advección-dispersión-decaimiento
+│   ├── ecotox.py              # Cálculo de excedencias (NCh 1333 / San Enrique)
+│   └── economics.py           # Estimación de pérdidas (riego, agua potable)
+├── README.md                  # Supuestos, ecuaciones, fuentes y limitaciones
+├── requirements.txt           # numpy, scipy, pandas, matplotlib
+└── LICENSE                    # MIT o GPL-3.0
