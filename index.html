@@ -1,15 +1,273 @@
-modelo-derrame-mapocho/
-├── data/
-│   ├── raw/                   # CSV originales (DGA caudales, SISS manganeso, SMA)
-│   └── processed/             # Series de tiempo limpias y sincronizadas
-├── notebooks/
-│   └── 01_simulacion_base.ipynb  # Análisis exploratorio y calibración
-├── results/
-│   └── figuras/               # Gráficos exportados de plumas y curvas de paso
-├── src/
-│   ├── hydrology.py           # Motor 1D de advección-dispersión-decaimiento
-│   ├── ecotox.py              # Cálculo de excedencias (NCh 1333 / San Enrique)
-│   └── economics.py           # Estimación de pérdidas (riego, agua potable)
-├── README.md                  # Supuestos, ecuaciones, fuentes y limitaciones
-├── requirements.txt           # numpy, scipy, pandas, matplotlib
-└── LICENSE                    # MIT o GPL-3.0
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 1D — Derrame Río Mapocho</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.5;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 6px; color: var(--accent); }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .control-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+      color: var(--muted);
+    }
+    .control-group label span { color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .metric {
+      background: #0f172a;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border-left: 3px solid var(--accent);
+    }
+    .metric.danger { border-left-color: var(--danger); }
+    .metric.warn { border-left-color: var(--warn); }
+    .metric-label { font-size: 0.75rem; color: var(--muted); }
+    .metric-val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
+    .chart-box { position: relative; height: 280px; width: 100%; }
+    h2 { font-size: 1rem; margin: 0 0 10px; color: #e2e8f0; }
+    footer { font-size: 0.78rem; color: var(--muted); text-align: center; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Modelo de Advección-Dispersión 1D — Río Mapocho</h1>
+    <div class="subtitle">
+      Ecuación: ∂C/∂t + u·∂C/∂x = D·∂²C/∂x² − k·C &nbsp;|&nbsp; Esquema explícito Upwind + Centrado (estabilidad CFL automática)
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div class="control-group">
+          <label>Velocidad flujo u (m/s) <span id="val-u">1.2</span></label>
+          <input type="range" id="u" min="0.4" max="3.0" step="0.1" value="1.2">
+        </div>
+        <div class="control-group">
+          <label>Dispersión D (m²/s) <span id="val-D">15</span></label>
+          <input type="range" id="D" min="2" max="100" step="1" value="15">
+        </div>
+        <div class="control-group">
+          <label>Decaimiento k (×10⁻⁵ s⁻¹) <span id="val-k">1.5</span></label>
+          <input type="range" id="k" min="0" max="5" step="0.1" value="1.5">
+        </div>
+        <div class="control-group">
+          <label>Concentración pulso C₀ (mg/L) <span id="val-C0">60</span></label>
+          <input type="range" id="C0" min="5" max="120" step="1" value="60">
+        </div>
+        <div class="control-group">
+          <label>Duración pulso (horas) <span id="val-dur">6</span></label>
+          <input type="range" id="dur" min="1" max="24" step="1" value="6">
+        </div>
+        <div class="control-group">
+          <label>Punto monitoreo (km) <span id="val-xmon">35</span></label>
+          <input type="range" id="xmon" min="5" max="48" step="1" value="35">
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric danger">
+          <div class="metric-label">Peak en monitoreo</div>
+          <div class="metric-val" id="m-peak">—</div>
+        </div>
+        <div class="metric warn">
+          <div class="metric-label">Horas > 1.5 mg/L (máx. tratable)</div>
+          <div class="metric-val" id="m-exc15">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Horas > 0.6 mg/L (límite sostenido)</div>
+          <div class="metric-val" id="m-exc06">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Tiempo llegada del peak</div>
+          <div class="metric-val" id="m-tpeak">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>1. Curva de paso en el punto de monitoreo (Concentración vs Tiempo)</h2>
+      <div class="chart-box"><canvas id="chartTiempo"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Avance espacial de la pluma (Concentración vs Distancia)</h2>
+      <div class="chart-box"><canvas id="chartEspacio"></canvas></div>
+    </div>
+
+    <footer>
+      Modelo referencial de código abierto. Los umbrales (0.6 y 1.5 mg/L) corresponden a referencias operacionales de manganeso en captación de agua potable.
+    </footer>
+  </div>
+
+  <script>
+    let chartTiempo = null;
+    let chartEspacio = null;
+
+    function simular() {
+      const u = parseFloat(document.getElementById("u").value);
+      const D = parseFloat(document.getElementById("D").value);
+      const k = parseFloat(document.getElementById("k").value) * 1e-5;
+      const C0 = parseFloat(document.getElementById("C0").value);
+      const durH = parseFloat(document.getElementById("dur").value);
+      const xMonKm = parseFloat(document.getElementById("xmon").value);
+
+      document.getElementById("val-u").textContent = u.toFixed(1);
+      document.getElementById("val-D").textContent = D.toFixed(0);
+      document.getElementById("val-k").textContent = (k * 1e5).toFixed(1);
+      document.getElementById("val-C0").textContent = C0.toFixed(0);
+      document.getElementById("val-dur").textContent = durH.toFixed(0);
+      document.getElementById("val-xmon").textContent = xMonKm.toFixed(0);
+
+      const L = 50000;        // 50 km
+      const dx = 500;         // 500 m
+      const nx = Math.floor(L / dx) + 1;
+      const T_horas = 48;
+      const T_seg = T_horas * 3600;
+      const durS = durH * 3600;
+
+      // Estabilidad CFL + Difusión
+      const dtAdv = dx / u;
+      const dtDif = (dx * dx) / (2 * D);
+      const dt = 0.4 * Math.min(dtAdv, dtDif);
+      const nt = Math.floor(T_seg / dt) + 1;
+
+      const idxMon = Math.round((xMonKm * 1000) / dx);
+      let C = new Float64Array(nx);
+      let Cnext = new Float64Array(nx);
+
+      const tLabels = [];
+      const cMonSeries = [];
+      const snapshotHoras = [4, 8, 12, 18];
+      const snapshots = {};
+
+      let peak = 0;
+      let tPeakH = 0;
+      let exc15Seg = 0;
+      let exc06Seg = 0;
+
+      const sampleStep = Math.max(1, Math.floor(nt / 120));
+
+      for (let n = 0; n < nt; n++) {
+        const tActual = n * dt;
+        const tH = tActual / 3600;
+
+        C[0] = tActual <= durS ? C0 : 0;
+
+        for (let i = 1; i < nx - 1; i++) {
+          const adv = u * (C[i] - C[i - 1]) / dx;
+          const dif = D * (C[i + 1] - 2 * C[i] + C[i - 1]) / (dx * dx);
+          const dec = k * C[i];
+          const val = C[i] + dt * (-adv + dif - dec);
+          Cnext[i] = val > 0 ? val : 0;
+        }
+        Cnext[0] = C[0];
+        Cnext[nx - 1] = Cnext[nx - 2];
+
+        const temp = C; C = Cnext; Cnext = temp;
+
+        const cMon = C[idxMon];
+        if (cMon > peak) { peak = cMon; tPeakH = tH; }
+        if (cMon > 1.5) exc15Seg += dt;
+        if (cMon > 0.6) exc06Seg += dt;
+
+        if (n % sampleStep === 0) {
+          tLabels.push(tH.toFixed(1));
+          cMonSeries.push(cMon);
+        }
+
+        for (const sh of snapshotHoras) {
+          if (!snapshots[sh] && tH >= sh) {
+            snapshots[sh] = Array.from(C);
+          }
+        }
+      }
+
+      document.getElementById("m-peak").textContent = peak.toFixed(2) + " mg/L";
+      document.getElementById("m-exc15").textContent = (exc15Seg / 3600).toFixed(1) + " h";
+      document.getElementById("m-exc06").textContent = (exc06Seg / 3600).toFixed(1) + " h";
+      document.getElementById("m-tpeak").textContent = peak > 0.01 ? tPeakH.toFixed(1) + " h" : "No llega";
+
+      const xLabels = Array.from({ length: nx }, (_, i) => (i * dx / 1000).toFixed(1));
+
+      if (chartTiempo) chartTiempo.destroy();
+      chartTiempo = new Chart(document.getElementById("chartTiempo"), {
+        type: "line",
+        data: {
+          labels: tLabels,
+          datasets: [
+            {
+              label: `Concentración en x = ${xMonKm} km`,
+              data: cMonSeries,
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.15)",
+              fill: true,
+              pointRadius: 0,
+              borderWidth: 2
+            },
+            {
+              label: "Máx. tratable (1.5 mg/L)",
+              data: tLabels.map(() => 1.5),
+              borderColor: "#ef4444",
+              borderDash: [6, 4],
+              pointRadius: 0,
+              borderWidth: 1.5
+            },
+            {
+              label: "Límite sostenido (0.6 mg/L)",
+              data: tLabels.map(() => 0.6),
+              borderColor: "#f59e0b",
+              borderDash: [3, 3],
+              pointRadius: 0,
+              borderWidth: 1.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: { title: { display: true, text: "Tiempo [horas]", color: "#94a3b8" }, ticks: { color: "#94a3b8", maxTicksLimit: 10 }, grid: { color: "rgba(148,163,184,0.1)" } },
+            y: { title: { display: true, text: "Concentración [mg/L]", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" }, beginAtZero: true }
+          },
+          plugins
