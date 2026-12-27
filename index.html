@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modelo Derrame Rio Mapocho</title>
+  <title>Modelo Fisico 1D - Mapocho Maipo al Oceano Pacifico</title>
   <style>
     body {
       background-color: #ffffff;
@@ -11,18 +11,19 @@
       font-family: Arial, Helvetica, sans-serif;
       font-size: 13px;
       margin: 12px;
+      line-height: 1.4;
     }
     h1 { font-size: 18px; margin-bottom: 4px; }
     h2 { font-size: 15px; margin-top: 18px; margin-bottom: 6px; }
     table {
       border-collapse: collapse;
       width: 100%;
-      max-width: 750px;
+      max-width: 820px;
       margin-bottom: 12px;
     }
     th, td {
       border: 1px solid #000000;
-      padding: 5px;
+      padding: 4px 6px;
       text-align: left;
     }
     th { background-color: #e0e0e0; }
@@ -32,7 +33,7 @@
       font-size: 12px;
       padding: 4px 8px;
       margin-right: 6px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       cursor: pointer;
     }
     canvas {
@@ -40,145 +41,263 @@
       background-color: #ffffff;
       display: block;
       width: 100%;
-      max-width: 750px;
+      max-width: 820px;
       height: 240px;
       margin-bottom: 10px;
     }
-    .nota { font-size: 11px; color: #333333; max-width: 750px; }
+    .nota { font-size: 11px; color: #222222; max-width: 820px; }
+    .firma {
+      margin-top: 24px;
+      padding-top: 10px;
+      border-top: 1px solid #000000;
+      font-size: 13px;
+      max-width: 820px;
+    }
   </style>
 </head>
 <body>
 
-  <h1>Simulacion 1D: Transporte de Manganeso en el Rio Mapocho</h1>
-  <p><b>Ecuacion:</b> dC/dt + u*(dC/dx) = D*(d2C/dx2) - k*C &nbsp; | &nbsp; <b>Sedimento:</b> dS/dt = k*C</p>
+  <h1>Modelo Hidrodinamico y de Transporte 1D: Rio Mapocho -> Rio Maipo -> Oceano Pacifico</h1>
+  <p class="nota">
+    <b>Ecuacion gobernante:</b> dC/dt + u(x)*(dC/dx) = (1/A)*d/dx[A*D(x)*dC/dx] - k_eff(x,pH)*C<br>
+    <b>Hidraulica:</b> Manning (h = (Q*n / (W*sqrt(S)))^(3/5), u = Q/(W*h)) &nbsp;|&nbsp;
+    <b>Dispersion:</b> Fischer (D = 0.011 * u^2 * W^2 / (h * u*))
+  </p>
   <hr>
 
   <div>
-    <b>Escenarios cargados:</b><br><br>
-    <button onclick="cargarEscenario('real')">Caso Base (Peak ~47.7 mg/L en San Enrique)</button>
-    <button onclick="cargarEscenario('estiaje')">Caudal Bajo / Estiaje</button>
-    <button onclick="cargarEscenario('deshielo')">Deshielo Alto (Mayor dilucion)</button>
+    <b>Escenarios hidrologicos:</b><br><br>
+    <button onclick="cargarEscenario('real')">Caso Base (Caudal medio + 2 pulsos)</button>
+    <button onclick="cargarEscenario('estiaje')">Estiaje / Sequia severa</button>
+    <button onclick="cargarEscenario('deshielo')">Deshielo alto (Cordillera)</button>
   </div>
 
-  <h2>1. Parametros de entrada</h2>
+  <h2>1. Variables de entrada (Hidrologia, Quimica y Vertido)</h2>
   <table>
     <tr>
-      <th>Parametro</th>
+      <th>Variable</th>
       <th>Control</th>
       <th>Valor</th>
     </tr>
     <tr>
-      <td>Velocidad media del rio u (m/s)</td>
-      <td><input type="range" id="u" min="0.5" max="3.0" step="0.1" value="1.4"></td>
-      <td id="val-u">1.4</td>
+      <td>Caudal Alto Mapocho Q1 (m3/s)</td>
+      <td><input type="range" id="q1" min="2" max="40" step="0.5" value="10"></td>
+      <td id="val-q1">10.0</td>
     </tr>
     <tr>
-      <td>Dispersion longitudinal D (m2/s)</td>
-      <td><input type="range" id="D" min="5" max="100" step="1" value="25"></td>
-      <td id="val-D">25</td>
+      <td>Extraccion agricola/potable en Mapocho Q_ext (m3/s)</td>
+      <td><input type="range" id="qext" min="0" max="10" step="0.5" value="2"></td>
+      <td id="val-qext">2.0</td>
     </tr>
     <tr>
-      <td>Tasa precipitacion a sedimento k (x10^-5 s^-1)</td>
-      <td><input type="range" id="k" min="0" max="5" step="0.1" value="2.2"></td>
-      <td id="val-k">2.2</td>
+      <td>Caudal aporte Rio Maipo en km 105 Q_maipo (m3/s)</td>
+      <td><input type="range" id="qmaipo" min="15" max="250" step="5" value="85"></td>
+      <td id="val-qmaipo">85</td>
     </tr>
     <tr>
-      <td>Concentracion inicial en vertido C0 (mg/L)</td>
-      <td><input type="range" id="C0" min="10" max="150" step="1" value="83"></td>
-      <td id="val-C0">83</td>
+      <td>pH medio del agua del rio (controla precipitacion Mn/Cu)</td>
+      <td><input type="range" id="ph" min="4.0" max="8.5" step="0.1" value="7.6"></td>
+      <td id="val-ph">7.6</td>
     </tr>
     <tr>
-      <td>Duracion del pulso de descarga (horas)</td>
-      <td><input type="range" id="dur" min="1" max="24" step="1" value="8"></td>
-      <td id="val-dur">8</td>
+      <td>Velocidad sedimentacion particulas vs (x10^-5 m/s)</td>
+      <td><input type="range" id="vs" min="0" max="5" step="0.1" value="1.0"></td>
+      <td id="val-vs">1.0</td>
     </tr>
     <tr>
-      <td>Distancia a punto de monitoreo (km) [San Enrique = 35]</td>
-      <td><input type="range" id="xmon" min="5" max="48" step="1" value="35"></td>
-      <td id="val-xmon">35</td>
+      <td>Factor turbulencia/meandros sobre Fischer</td>
+      <td><input type="range" id="fD" min="0.5" max="2.5" step="0.1" value="1.0"></td>
+      <td id="val-fD">1.0x</td>
+    </tr>
+    <tr>
+      <td>Pulso 1: Concentracion inicial C0_1 (mg/L)</td>
+      <td><input type="range" id="c01" min="10" max="150" step="1" value="85"></td>
+      <td id="val-c01">85</td>
+    </tr>
+    <tr>
+      <td>Pulso 1: Duracion (horas)</td>
+      <td><input type="range" id="dur1" min="1" max="24" step="1" value="8"></td>
+      <td id="val-dur1">8</td>
+    </tr>
+    <tr>
+      <td>Pulso 2 (descarga posterior): Concentracion C0_2 (mg/L)</td>
+      <td><input type="range" id="c02" min="0" max="100" step="1" value="25"></td>
+      <td id="val-c02">25</td>
+    </tr>
+    <tr>
+      <td>Pulso 2: Inicio (hora) / Duracion fija 6 h</td>
+      <td><input type="range" id="t2" min="12" max="48" step="2" value="24"></td>
+      <td id="val-t2">24 h</td>
     </tr>
   </table>
 
-  <h2>2. Resultados y excedencias normativas</h2>
+  <h2>2. Hidraulica calculada por tramo (Ecuacion de Manning y Fischer)</h2>
   <table>
     <tr>
-      <th>Indicador en punto de monitoreo</th>
-      <th>Valor calculado</th>
-      <th>Referencia real</th>
+      <th>Tramo</th>
+      <th>Rango (km)</th>
+      <th>Caudal Q (m3/s)</th>
+      <th>Prof. h (m)</th>
+      <th>Vel. u (m/s)</th>
+      <th>Disp. D (m2/s)</th>
+      <th>k_eff (x10^-5 s^-1)</th>
     </tr>
     <tr>
-      <td>Concentracion maxima (Peak)</td>
-      <td><b id="m-peak">-</b></td>
-      <td>Peak medido San Enrique: 47.7 mg/L</td>
+      <td>1. Alto Mapocho (Cordillera)</td>
+      <td>0 - 35</td>
+      <td id="t1-q">-</td>
+      <td id="t1-h">-</td>
+      <td id="t1-u">-</td>
+      <td id="t1-d">-</td>
+      <td id="t1-k">-</td>
     </tr>
     <tr>
-      <td>Tiempo de llegada del peak</td>
-      <td id="m-tpeak">-</td>
-      <td>Tiempo de viaje aprox. = x / u</td>
+      <td>2. Mapocho Valle (Urbano-Rural)</td>
+      <td>35 - 105</td>
+      <td id="t2-q">-</td>
+      <td id="t2-h">-</td>
+      <td id="t2-u">-</td>
+      <td id="t2-d">-</td>
+      <td id="t2-k">-</td>
     </tr>
     <tr>
-      <td>Horas sobre limite max. tratable (> 1.5 mg/L)</td>
-      <td id="m-exc15">-</td>
-      <td>Cierre obligatorio planta agua potable</td>
-    </tr>
-    <tr>
-      <td>Horas sobre limite sostenido (> 0.6 mg/L)</td>
-      <td id="m-exc06">-</td>
-      <td>Operacion restringida en captacion</td>
-    </tr>
-    <tr>
-      <td>Horas sobre norma de riego NCh 1333 (> 0.2 mg/L)</td>
-      <td id="m-exc02">-</td>
-      <td>Cierre de bocatomas de canales agricolas</td>
+      <td>3. Rio Maipo (Confluencia a Mar)</td>
+      <td>105 - 200</td>
+      <td id="t3-q">-</td>
+      <td id="t3-h">-</td>
+      <td id="t3-u">-</td>
+      <td id="t3-d">-</td>
+      <td id="t3-k">-</td>
     </tr>
   </table>
 
-  <h2>3. Grafico A: Curva de paso en monitoreo (mg/L vs Horas)</h2>
-  <p class="nota">Azul: Concentracion C(t) | Rojo punteado: 1.5 mg/L | Naranjo: 0.6 mg/L | Verde: 0.2 mg/L (NCh 1333)</p>
-  <canvas id="chartTiempo"></canvas>
+  <h2>3. Resultados en estaciones clave (incluyendo llegada al Oceano Pacifico)</h2>
+  <table>
+    <tr>
+      <th>Estacion</th>
+      <th>Llegada frente (>0.01 mg/L)</th>
+      <th>Llegada Peak</th>
+      <th>Peak (mg/L)</th>
+      <th>Horas > 0.2 mg/L (NCh 1333)</th>
+    </tr>
+    <tr>
+      <td>Captacion San Enrique (km 35)</td>
+      <td id="r35-tf">-</td>
+      <td id="r35-tp">-</td>
+      <td><b id="r35-pk">-</b></td>
+      <td id="r35-ex">-</td>
+    </tr>
+    <tr>
+      <td>Confluencia Rio Maipo (km 105)</td>
+      <td id="r105-tf">-</td>
+      <td id="r105-tp">-</td>
+      <td><b id="r105-pk">-</b></td>
+      <td id="r105-ex">-</td>
+    </tr>
+    <tr>
+      <td><b>Desembocadura al Mar (km 200)</b></td>
+      <td><b id="r200-tf">-</b></td>
+      <td><b id="r200-tp">-</b></td>
+      <td><b id="r200-pk">-</b></td>
+      <td><b id="r200-ex">-</b></td>
+    </tr>
+  </table>
 
-  <h2>4. Grafico B: Avance de la pluma en el agua (mg/L vs Kilometros)</h2>
-  <p class="nota">Azul: t=4h | Morado: t=8h | Verde: t=12h | Rojo: t=18h</p>
+  <h2>4. Balance de masa cerrado (en 168 horas / 7 dias)</h2>
+  <table>
+    <tr>
+      <th>Destino de la masa de metal</th>
+      <th>Masa (kg)</th>
+      <th>Porcentaje (%)</th>
+    </tr>
+    <tr>
+      <td>Masa total vertida en origen (Pulso 1 + Pulso 2)</td>
+      <td><b id="b-in">-</b></td>
+      <td>100.0 %</td>
+    </tr>
+    <tr>
+      <td><b>Masa disuelta que llega al Oceano Pacifico (km 200)</b></td>
+      <td><b id="b-mar">-</b></td>
+      <td><b id="b-mar-p">-</b></td>
+    </tr>
+    <tr>
+      <td>Masa precipitada/atrapada en sedimentos del rio</td>
+      <td id="b-sed">-</td>
+      <td id="b-sed-p">-</td>
+    </tr>
+    <tr>
+      <td>Masa desviada por extracciones (riego/captaciones)</td>
+      <td id="b-ext">-</td>
+      <td id="b-ext-p">-</td>
+    </tr>
+    <tr>
+      <td>Masa aun en transito en el agua a las 168 h</td>
+      <td id="b-rem">-</td>
+      <td id="b-rem-p">-</td>
+    </tr>
+  </table>
+
+  <h2>5. Grafico A: Curva de contaminacion en la desembocadura al mar (km 200)</h2>
+  <p class="nota">Azul: Concentracion C(t) en mg/L al entrar al oceano | Verde punteado: 0.2 mg/L (NCh 1333)</p>
+  <canvas id="chartMar"></canvas>
+
+  <h2>6. Grafico B: Avance espacial de la pluma (0 a 200 km)</h2>
+  <p class="nota">Azul: t=12h | Morado: t=24h | Verde: t=48h | Rojo: t=72h | Lineas verticales: km 35 (San Enrique) y km 105 (Maipo)</p>
   <canvas id="chartEspacio"></canvas>
 
-  <h2>5. Grafico C: Metal acumulado en el sedimento del fondo (Indice acumulado vs Kilometros)</h2>
-  <p class="nota">Cafe: Integral de k*C(x,t)dt en 48 horas. Muestra donde queda depositado el metal que "desaparece" del agua.</p>
+  <h2>7. Grafico C: Carga de metal depositado en el sedimento del fondo (kg por km de rio)</h2>
+  <p class="nota">Cafe: Muestra donde se concentra el pasivo ambiental que queda en el lecho del rio tras 7 dias.</p>
   <canvas id="chartSedimento"></canvas>
 
-  <hr>
   <p class="nota">
-    Nota metodologica: Modelo 1D por diferencias finitas explicitas (Upwind + Centrado) con paso temporal automatico por criterio CFL.
-    Los valores de referencia corresponden a umbrales operacionales de Manganeso (Mn) en agua potable y norma chilena NCh 1333 para riego.
+    <b>Nota de precision:</b> Discretizacion espacial dx = 1 km (201 nodos), horizonte temporal 168 h, paso temporal automatico por criterio CFL + difusion.
+    Geometria media referencial: Tramo 1 (W=12 m, S=0.030, n=0.045), Tramo 2 (W=25 m, S=0.008, n=0.035), Tramo 3 (W=80 m, S=0.003, n=0.030).
   </p>
 
+  <div class="firma">
+    <b>Claudio Miranda Obreque</b><br>
+    Estudiante de Física Teórica
+  </div>
+
   <script>
+    function setVals(q1, qext, qm, ph, vs, fD, c01, dur1, c02, t2) {
+      document.getElementById("q1").value = q1;
+      document.getElementById("qext").value = qext;
+      document.getElementById("qmaipo").value = qm;
+      document.getElementById("ph").value = ph;
+      document.getElementById("vs").value = vs;
+      document.getElementById("fD").value = fD;
+      document.getElementById("c01").value = c01;
+      document.getElementById("dur1").value = dur1;
+      document.getElementById("c02").value = c02;
+      document.getElementById("t2").value = t2;
+    }
+
     function cargarEscenario(tipo) {
-      if (tipo === "real") {
-        document.getElementById("u").value = 1.4;
-        document.getElementById("D").value = 25;
-        document.getElementById("k").value = 2.2;
-        document.getElementById("C0").value = 83;
-        document.getElementById("dur").value = 8;
-        document.getElementById("xmon").value = 35;
-      } else if (tipo === "estiaje") {
-        document.getElementById("u").value = 0.8;
-        document.getElementById("D").value = 15;
-        document.getElementById("k").value = 2.5;
-        document.getElementById("C0").value = 110;
-        document.getElementById("dur").value = 8;
-        document.getElementById("xmon").value = 35;
-      } else if (tipo === "deshielo") {
-        document.getElementById("u").value = 2.2;
-        document.getElementById("D").value = 45;
-        document.getElementById("k").value = 1.5;
-        document.getElementById("C0").value = 50;
-        document.getElementById("dur").value = 8;
-        document.getElementById("xmon").value = 35;
-      }
+      if (tipo === "real") setVals(10, 2, 85, 7.6, 1.0, 1.0, 85, 8, 25, 24);
+      else if (tipo === "estiaje") setVals(4.5, 2, 30, 7.8, 1.2, 1.0, 120, 8, 35, 24);
+      else if (tipo === "deshielo") setVals(28, 3, 180, 7.2, 0.8, 1.2, 50, 8, 15, 24);
       simular();
     }
 
-    function drawChart(canvasId, seriesList, xMax, xUnit, refLines) {
+    function manningFischer(Q, W, S, n, fD, ph, vs) {
+      const g = 9.81;
+      const Qsafe = Math.max(Q, 0.5);
+      // Ecuacion de Manning para canal ancho rectangular
+      const h = Math.pow((Qsafe * n) / (W * Math.sqrt(S)), 0.6);
+      const u = Qsafe / (W * h);
+      const uStar = Math.sqrt(g * h * S);
+      // Formula empirica de Fischer acotada a rangos fisicos de rios chilenos
+      let D = 0.011 * (u * u * W * W) / (h * uStar) * fD;
+      D = Math.min(Math.max(D, 5.0), 250.0);
+      // Tasa efectiva: precipitacion dependiente de pH + sedimentacion gravitacional (vs / h)
+      const kChem = 1.8e-5 / (1 + Math.exp(-(ph - 6.8) * 1.6));
+      const kSettling = vs / h;
+      const kEff = kChem + kSettling;
+      return { Q: Qsafe, h, u, D, kEff, A: W * h };
+    }
+
+    function drawChart(canvasId, seriesList, xMax, xUnit, refLines, vLines) {
       const canvas = document.getElementById(canvasId);
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth || 320;
@@ -188,13 +307,13 @@
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const padL = 46, padR = 14, padT = 14, padB = 28;
+      const padL = 50, padR = 14, padT = 14, padB = 28;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
-      let yMax = 2.0;
+      let yMax = 0.25;
       seriesList.forEach(s => s.pts.forEach(p => { if (p.y > yMax) yMax = p.y; }));
-      yMax *= 1.1;
+      yMax *= 1.15;
 
       const xToPx = x => padL + (x / xMax) * plotW;
       const yToPx = y => padT + plotH - (y / yMax) * plotH;
@@ -207,16 +326,14 @@
       ctx.fillStyle = "#000000";
       ctx.lineWidth = 1;
 
-      // Grilla Y
       for (let i = 0; i <= 4; i++) {
         const yVal = (yMax * i) / 4;
         const py = yToPx(yVal);
         ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
         ctx.textAlign = "right";
-        ctx.fillText(yVal.toFixed(1), padL - 5, py + 4);
+        ctx.fillText(yVal >= 10 ? yVal.toFixed(1) : yVal.toFixed(2), padL - 5, py + 4);
       }
 
-      // Grilla X
       for (let i = 0; i <= 4; i++) {
         const xVal = (xMax * i) / 4;
         const px = xToPx(xVal);
@@ -225,7 +342,15 @@
         ctx.fillText(xVal.toFixed(0) + xUnit, px, h - 8);
       }
 
-      // Ejes negros
+      (vLines || []).forEach(vx => {
+        const px = xToPx(vx);
+        ctx.save();
+        ctx.strokeStyle = "#555555";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + plotH); ctx.stroke();
+        ctx.restore();
+      });
+
       ctx.strokeStyle = "#000000";
       ctx.beginPath();
       ctx.moveTo(padL, padT);
@@ -233,7 +358,6 @@
       ctx.lineTo(w - padR, padT + plotH);
       ctx.stroke();
 
-      // Lineas de referencia
       (refLines || []).forEach(r => {
         if (r.y <= yMax) {
           const py = yToPx(r.y);
@@ -246,7 +370,6 @@
         }
       });
 
-      // Curvas
       seriesList.forEach(s => {
         if (!s.pts.length) return;
         ctx.strokeStyle = s.color;
@@ -261,93 +384,163 @@
     }
 
     function simular() {
-      const u = parseFloat(document.getElementById("u").value);
-      const D = parseFloat(document.getElementById("D").value);
-      const k = parseFloat(document.getElementById("k").value) * 1e-5;
-      const C0 = parseFloat(document.getElementById("C0").value);
-      const durH = parseFloat(document.getElementById("dur").value);
-      const xMonKm = parseFloat(document.getElementById("xmon").value);
+      const q1 = parseFloat(document.getElementById("q1").value);
+      const qext = Math.min(parseFloat(document.getElementById("qext").value), q1 - 0.5);
+      const qmaipo = parseFloat(document.getElementById("qmaipo").value);
+      const ph = parseFloat(document.getElementById("ph").value);
+      const vs = parseFloat(document.getElementById("vs").value) * 1e-5;
+      const fD = parseFloat(document.getElementById("fD").value);
+      const c01 = parseFloat(document.getElementById("c01").value);
+      const dur1 = parseFloat(document.getElementById("dur1").value);
+      const c02 = parseFloat(document.getElementById("c02").value);
+      const t2 = parseFloat(document.getElementById("t2").value);
 
-      document.getElementById("val-u").textContent = u.toFixed(1);
-      document.getElementById("val-D").textContent = D.toFixed(0);
-      document.getElementById("val-k").textContent = (k * 1e5).toFixed(1);
-      document.getElementById("val-C0").textContent = C0.toFixed(0);
-      document.getElementById("val-dur").textContent = durH.toFixed(0);
-      document.getElementById("val-xmon").textContent = xMonKm.toFixed(0);
+      document.getElementById("val-q1").textContent = q1.toFixed(1);
+      document.getElementById("val-qext").textContent = qext.toFixed(1);
+      document.getElementById("val-qmaipo").textContent = qmaipo.toFixed(0);
+      document.getElementById("val-ph").textContent = ph.toFixed(1);
+      document.getElementById("val-vs").textContent = (vs * 1e5).toFixed(1);
+      document.getElementById("val-fD").textContent = fD.toFixed(1) + "x";
+      document.getElementById("val-c01").textContent = c01.toFixed(0);
+      document.getElementById("val-dur1").textContent = dur1.toFixed(0);
+      document.getElementById("val-c02").textContent = c02.toFixed(0);
+      document.getElementById("val-t2").textContent = t2.toFixed(0) + " h";
 
-      const L = 50000, dx = 500, nx = Math.floor(L / dx) + 1;
-      const T_horas = 48, T_seg = T_horas * 3600, durS = durH * 3600;
-      const dt = 0.4 * Math.min(dx / u, (dx * dx) / (2 * D));
+      // Parametros hidraulicos por tramo
+      const tr1 = manningFischer(q1, 12, 0.030, 0.045, fD, ph, vs);
+      const tr2 = manningFischer(q1 - qext, 25, 0.008, 0.035, fD, ph, vs);
+      const tr3 = manningFischer(tr2.Q + qmaipo, 80, 0.003, 0.030, fD, ph, vs);
+
+      const fillTr = (id, tr) => {
+        document.getElementById(id + "-q").textContent = tr.Q.toFixed(1);
+        document.getElementById(id + "-h").textContent = tr.h.toFixed(2);
+        document.getElementById(id + "-u").textContent = tr.u.toFixed(2);
+        document.getElementById(id + "-d").textContent = tr.D.toFixed(1);
+        document.getElementById(id + "-k").textContent = (tr.kEff * 1e5).toFixed(2);
+      };
+      fillTr("t1", tr1); fillTr("t2", tr2); fillTr("t3", tr3);
+
+      const L = 200000, dx = 1000, nx = 201; // 0 a 200 km
+      const idx35 = 35, idx105 = 105;
+      const T_horas = 168, T_seg = T_horas * 3600;
+
+      const uMax = Math.max(tr1.u, tr2.u, tr3.u);
+      const dMax = Math.max(tr1.D, tr2.D, tr3.D);
+      const dt = 0.35 * Math.min(dx / uMax, (dx * dx) / (2 * dMax));
       const nt = Math.floor(T_seg / dt) + 1;
-      const idxMon = Math.round((xMonKm * 1000) / dx);
 
       let C = new Float64Array(nx), Cnext = new Float64Array(nx);
-      let Sed = new Float64Array(nx); // Acumulacion en sedimento
-      const ptsTiempo = [];
-      const snapHoras = [4, 8, 12, 18];
+      let sedKgKm = new Float64Array(nx);
+
+      const ptsMar = [];
+      const snapHoras = [12, 24, 48, 72];
       const snaps = {};
-      let peak = 0, tPeakH = 0, exc15 = 0, exc06 = 0, exc02 = 0;
-      const step = Math.max(1, Math.floor(nt / 140));
+      const step = Math.max(1, Math.floor(nt / 160));
+
+      const stats = {
+        35: { tf: -1, tp: 0, pk: 0, ex: 0 },
+        105: { tf: -1, tp: 0, pk: 0, ex: 0 },
+        200: { tf: -1, tp: 0, pk: 0, ex: 0 }
+      };
+
+      let masaInKg = 0, masaMarKg = 0, masaSedKg = 0, masaExtKg = 0;
+      const factorDil = tr2.Q / tr3.Q;
 
       for (let n = 0; n < nt; n++) {
         const tS = n * dt, tH = tS / 3600;
-        C[0] = tS <= durS ? C0 : 0;
+
+        // Doble pulso en x = 0
+        let cIn = 0;
+        if (tH <= dur1) cIn += c01;
+        if (tH >= t2 && tH <= t2 + 6) cIn += c02;
+        C[0] = cIn;
+        masaInKg += tr1.Q * C[0] * dt * 1e-3;
 
         for (let i = 1; i < nx - 1; i++) {
-          const adv = u * (C[i] - C[i - 1]) / dx;
-          const dif = D * (C[i + 1] - 2 * C[i] + C[i - 1]) / (dx * dx);
-          const dec = k * C[i];
-          const val = C[i] + dt * (-adv + dif - dec);
-          Cnext[i] = val > 0 ? val : 0;
-          Sed[i] += dec * dt;
+          if (i === idx105) {
+            // Confluencia Maipo: dilucion instantanea por conservacion de flujo
+            Cnext[i] = C[i - 1] * factorDil;
+          } else {
+            const tr = i < idx35 ? tr1 : (i < idx105 ? tr2 : tr3);
+            const adv = tr.u * (C[i] - C[i - 1]) / dx;
+            const dif = tr.D * (C[i + 1] - 2 * C[i] + C[i - 1]) / (dx * dx);
+            const dec = tr.kEff * C[i];
+            const val = C[i] + dt * (-adv + dif - dec);
+            Cnext[i] = val > 0 ? val : 0;
+
+            const dmSed = dec * tr.A * dx * dt * 1e-3;
+            sedKgKm[i] += dmSed;
+            masaSedKg += dmSed;
+          }
         }
+        // Masa desviada en extraccion (nodo km 35)
+        masaExtKg += qext * C[idx35] * dt * 1e-3;
+
         Cnext[0] = C[0];
         Cnext[nx - 1] = Cnext[nx - 2];
-        Sed[0] += k * C[0] * dt;
-        Sed[nx - 1] = Sed[nx - 2];
-
         const tmp = C; C = Cnext; Cnext = tmp;
 
-        const cMon = C[idxMon];
-        if (cMon > peak) { peak = cMon; tPeakH = tH; }
-        if (cMon > 1.5) exc15 += dt;
-        if (cMon > 0.6) exc06 += dt;
-        if (cMon > 0.2) exc02 += dt;
-        if (n % step === 0) ptsTiempo.push({ x: tH, y: cMon });
+        masaMarKg += tr3.Q * C[nx - 1] * dt * 1e-3;
+
+        // Registrar estadisticas en km 35, 105 y 200
+        [35, 105, 200].forEach(km => {
+          const val = C[km];
+          const st = stats[km];
+          if (st.tf < 0 && val >= 0.01) st.tf = tH;
+          if (val > st.pk) { st.pk = val; st.tp = tH; }
+          if (val > 0.2) st.ex += dt;
+        });
+
+        if (n % step === 0) ptsMar.push({ x: tH, y: C[200] });
 
         for (let j = 0; j < snapHoras.length; j++) {
           const sh = snapHoras[j];
           if (!snaps[sh] && tH >= sh) {
-            snaps[sh] = Array.from(C, (y, i) => ({ x: (i * dx) / 1000, y }));
+            snaps[sh] = Array.from(C, (y, i) => ({ x: i, y }));
           }
         }
       }
 
-      document.getElementById("m-peak").textContent = peak.toFixed(2) + " mg/L";
-      document.getElementById("m-tpeak").textContent = peak > 0.01 ? tPeakH.toFixed(1) + " h" : "No llega";
-      document.getElementById("m-exc15").textContent = (exc15 / 3600).toFixed(1) + " h";
-      document.getElementById("m-exc06").textContent = (exc06 / 3600).toFixed(1) + " h";
-      document.getElementById("m-exc02").textContent = (exc02 / 3600).toFixed(1) + " h";
+      // Masa aun en transito en el rio al final de las 168 h
+      let masaRemKg = 0;
+      for (let i = 1; i < nx - 1; i++) {
+        const tr = i < idx35 ? tr1 : (i < idx105 ? tr2 : tr3);
+        masaRemKg += C[i] * tr.A * dx * 1e-3;
+      }
 
-      drawChart("chartTiempo", [
-        { pts: ptsTiempo, color: "#0000ff" }
-      ], T_horas, "h", [
-        { y: 1.5, color: "#ff0000" },
-        { y: 0.6, color: "#ff8800" },
-        { y: 0.2, color: "#008000" }
-      ]);
+      const fmtH = h => h >= 0 ? `${h.toFixed(1)} h (${(h / 24).toFixed(1)} d)` : "No llega";
+      [35, 105, 200].forEach(km => {
+        const st = stats[km];
+        document.getElementById(`r${km}-tf`).textContent = fmtH(st.tf);
+        document.getElementById(`r${km}-tp`).textContent = st.pk > 0.001 ? fmtH(st.tp) : "-";
+        document.getElementById(`r${km}-pk`).textContent = st.pk.toFixed(3) + " mg/L";
+        document.getElementById(`r${km}-ex`).textContent = (st.ex / 3600).toFixed(1) + " h";
+      });
+
+      const pct = m => ((m / (masaInKg || 1)) * 100).toFixed(1) + " %";
+      document.getElementById("b-in").textContent = masaInKg.toFixed(1) + " kg";
+      document.getElementById("b-mar").textContent = masaMarKg.toFixed(1) + " kg";
+      document.getElementById("b-mar-p").textContent = pct(masaMarKg);
+      document.getElementById("b-sed").textContent = masaSedKg.toFixed(1) + " kg";
+      document.getElementById("b-sed-p").textContent = pct(masaSedKg);
+      document.getElementById("b-ext").textContent = masaExtKg.toFixed(1) + " kg";
+      document.getElementById("b-ext-p").textContent = pct(masaExtKg);
+      document.getElementById("b-rem").textContent = masaRemKg.toFixed(1) + " kg";
+      document.getElementById("b-rem-p").textContent = pct(masaRemKg);
+
+      drawChart("chartMar", [
+        { pts: ptsMar, color: "#0000ff" }
+      ], T_horas, "h", [{ y: 0.2, color: "#008000" }], []);
 
       const cols = ["#0000ff", "#800080", "#008000", "#ff0000"];
       drawChart("chartEspacio", snapHoras.map((sh, idx) => ({
         pts: snaps[sh] || [], color: cols[idx]
-      })), L / 1000, "km", [
-        { y: 1.5, color: "#ff0000" }
-      ]);
+      })), 200, "km", [], [35, 105]);
 
-      const ptsSed = Array.from(Sed, (y, i) => ({ x: (i * dx) / 1000, y }));
+      const ptsSed = Array.from(sedKgKm, (y, i) => ({ x: i, y }));
       drawChart("chartSedimento", [
         { pts: ptsSed, color: "#8b4513" }
-      ], L / 1000, "km", []);
+      ], 200, "km", [], [35, 105]);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
