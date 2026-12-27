@@ -1,101 +1,183 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Simulador 1D — Río Mapocho</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modelo Derrame Rio Mapocho</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --danger:#ef4444; --warn:#f59e0b; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:14px; line-height:1.45; }
-    .container { max-width:900px; margin:0 auto; }
-    h1 { font-size:1.35rem; margin:0 0 6px; color:var(--accent); }
-    .subtitle { color:var(--muted); font-size:0.85rem; margin-bottom:16px; }
-    .card { background:var(--card); border-radius:12px; padding:14px; margin-bottom:14px; }
-    .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
-    .control-group label { display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:4px; color:var(--muted); }
-    .control-group label span { color:var(--text); font-weight:600; }
-    input[type="range"] { width:100%; accent-color:var(--accent); }
-    .metrics { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:14px; }
-    .metric { background:#0f172a; padding:10px; border-radius:8px; border-left:3px solid var(--accent); }
-    .metric.danger { border-left-color:var(--danger); }
-    .metric.warn { border-left-color:var(--warn); }
-    .metric-label { font-size:0.75rem; color:var(--muted); }
-    .metric-val { font-size:1.1rem; font-weight:700; margin-top:2px; }
-    h2 { font-size:0.98rem; margin:0 0 8px; color:#e2e8f0; }
-    .legend { display:flex; flex-wrap:wrap; gap:10px; font-size:0.78rem; color:var(--muted); margin-bottom:8px; }
-    .legend span { display:inline-flex; align-items:center; gap:5px; }
-    .dot { width:10px; height:3px; display:inline-block; }
-    canvas { width:100%; height:240px; display:block; background:#0f172a; border-radius:8px; }
-    footer { font-size:0.75rem; color:var(--muted); text-align:center; margin-top:10px; }
+    body {
+      background-color: #ffffff;
+      color: #000000;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      margin: 12px;
+    }
+    h1 { font-size: 18px; margin-bottom: 4px; }
+    h2 { font-size: 15px; margin-top: 18px; margin-bottom: 6px; }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 750px;
+      margin-bottom: 12px;
+    }
+    th, td {
+      border: 1px solid #000000;
+      padding: 5px;
+      text-align: left;
+    }
+    th { background-color: #e0e0e0; }
+    input[type="range"] { width: 100%; }
+    button {
+      font-family: Arial, sans-serif;
+      font-size: 12px;
+      padding: 4px 8px;
+      margin-right: 6px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    canvas {
+      border: 1px solid #000000;
+      background-color: #ffffff;
+      display: block;
+      width: 100%;
+      max-width: 750px;
+      height: 240px;
+      margin-bottom: 10px;
+    }
+    .nota { font-size: 11px; color: #333333; max-width: 750px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Modelo de Advección-Dispersión 1D — Río Mapocho</h1>
-    <div class="subtitle">∂C/∂t + u·∂C/∂x = D·∂²C/∂x² − k·C &nbsp;|&nbsp; Esquema explícito Upwind + Centrado</div>
 
-    <div class="card">
-      <div class="controls">
-        <div class="control-group">
-          <label>Velocidad flujo u (m/s) <span id="val-u">1.2</span></label>
-          <input type="range" id="u" min="0.4" max="3.0" step="0.1" value="1.2">
-        </div>
-        <div class="control-group">
-          <label>Dispersión D (m²/s) <span id="val-D">15</span></label>
-          <input type="range" id="D" min="2" max="100" step="1" value="15">
-        </div>
-        <div class="control-group">
-          <label>Decaimiento k (×10⁻⁵ s⁻¹) <span id="val-k">1.5</span></label>
-          <input type="range" id="k" min="0" max="5" step="0.1" value="1.5">
-        </div>
-        <div class="control-group">
-          <label>Concentración pulso C₀ (mg/L) <span id="val-C0">60</span></label>
-          <input type="range" id="C0" min="5" max="120" step="1" value="60">
-        </div>
-        <div class="control-group">
-          <label>Duración pulso (horas) <span id="val-dur">6</span></label>
-          <input type="range" id="dur" min="1" max="24" step="1" value="6">
-        </div>
-        <div class="control-group">
-          <label>Punto monitoreo (km) <span id="val-xmon">35</span></label>
-          <input type="range" id="xmon" min="5" max="48" step="1" value="35">
-        </div>
-      </div>
+  <h1>Simulacion 1D: Transporte de Manganeso en el Rio Mapocho</h1>
+  <p><b>Ecuacion:</b> dC/dt + u*(dC/dx) = D*(d2C/dx2) - k*C &nbsp; | &nbsp; <b>Sedimento:</b> dS/dt = k*C</p>
+  <hr>
 
-      <div class="metrics">
-        <div class="metric danger"><div class="metric-label">Peak en monitoreo</div><div class="metric-val" id="m-peak">—</div></div>
-        <div class="metric warn"><div class="metric-label">Horas > 1.5 mg/L (máx. tratable)</div><div class="metric-val" id="m-exc15">—</div></div>
-        <div class="metric"><div class="metric-label">Horas > 0.6 mg/L (sostenido)</div><div class="metric-val" id="m-exc06">—</div></div>
-        <div class="metric"><div class="metric-label">Tiempo llegada del peak</div><div class="metric-val" id="m-tpeak">—</div></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>1. Curva de paso en monitoreo (Concentración vs Tiempo)</h2>
-      <div class="legend">
-        <span><i class="dot" style="background:#38bdf8"></i>C(t) en monitoreo</span>
-        <span><i class="dot" style="background:#ef4444"></i>1.5 mg/L (máx. tratable)</span>
-        <span><i class="dot" style="background:#f59e0b"></i>0.6 mg/L (sostenido)</span>
-      </div>
-      <canvas id="chartTiempo"></canvas>
-    </div>
-
-    <div class="card">
-      <h2>2. Avance espacial de la pluma (Concentración vs Distancia)</h2>
-      <div class="legend">
-        <span><i class="dot" style="background:#38bdf8"></i>t = 4 h</span>
-        <span><i class="dot" style="background:#a78bfa"></i>t = 8 h</span>
-        <span><i class="dot" style="background:#34d399"></i>t = 12 h</span>
-        <span><i class="dot" style="background:#fb7185"></i>t = 18 h</span>
-      </div>
-      <canvas id="chartEspacio"></canvas>
-    </div>
-
-    <footer>Umbrales de referencia operacional para manganeso en captación de agua potable (0.6 y 1.5 mg/L).</footer>
+  <div>
+    <b>Escenarios cargados:</b><br><br>
+    <button onclick="cargarEscenario('real')">Caso Base (Peak ~47.7 mg/L en San Enrique)</button>
+    <button onclick="cargarEscenario('estiaje')">Caudal Bajo / Estiaje</button>
+    <button onclick="cargarEscenario('deshielo')">Deshielo Alto (Mayor dilucion)</button>
   </div>
 
+  <h2>1. Parametros de entrada</h2>
+  <table>
+    <tr>
+      <th>Parametro</th>
+      <th>Control</th>
+      <th>Valor</th>
+    </tr>
+    <tr>
+      <td>Velocidad media del rio u (m/s)</td>
+      <td><input type="range" id="u" min="0.5" max="3.0" step="0.1" value="1.4"></td>
+      <td id="val-u">1.4</td>
+    </tr>
+    <tr>
+      <td>Dispersion longitudinal D (m2/s)</td>
+      <td><input type="range" id="D" min="5" max="100" step="1" value="25"></td>
+      <td id="val-D">25</td>
+    </tr>
+    <tr>
+      <td>Tasa precipitacion a sedimento k (x10^-5 s^-1)</td>
+      <td><input type="range" id="k" min="0" max="5" step="0.1" value="2.2"></td>
+      <td id="val-k">2.2</td>
+    </tr>
+    <tr>
+      <td>Concentracion inicial en vertido C0 (mg/L)</td>
+      <td><input type="range" id="C0" min="10" max="150" step="1" value="83"></td>
+      <td id="val-C0">83</td>
+    </tr>
+    <tr>
+      <td>Duracion del pulso de descarga (horas)</td>
+      <td><input type="range" id="dur" min="1" max="24" step="1" value="8"></td>
+      <td id="val-dur">8</td>
+    </tr>
+    <tr>
+      <td>Distancia a punto de monitoreo (km) [San Enrique = 35]</td>
+      <td><input type="range" id="xmon" min="5" max="48" step="1" value="35"></td>
+      <td id="val-xmon">35</td>
+    </tr>
+  </table>
+
+  <h2>2. Resultados y excedencias normativas</h2>
+  <table>
+    <tr>
+      <th>Indicador en punto de monitoreo</th>
+      <th>Valor calculado</th>
+      <th>Referencia real</th>
+    </tr>
+    <tr>
+      <td>Concentracion maxima (Peak)</td>
+      <td><b id="m-peak">-</b></td>
+      <td>Peak medido San Enrique: 47.7 mg/L</td>
+    </tr>
+    <tr>
+      <td>Tiempo de llegada del peak</td>
+      <td id="m-tpeak">-</td>
+      <td>Tiempo de viaje aprox. = x / u</td>
+    </tr>
+    <tr>
+      <td>Horas sobre limite max. tratable (> 1.5 mg/L)</td>
+      <td id="m-exc15">-</td>
+      <td>Cierre obligatorio planta agua potable</td>
+    </tr>
+    <tr>
+      <td>Horas sobre limite sostenido (> 0.6 mg/L)</td>
+      <td id="m-exc06">-</td>
+      <td>Operacion restringida en captacion</td>
+    </tr>
+    <tr>
+      <td>Horas sobre norma de riego NCh 1333 (> 0.2 mg/L)</td>
+      <td id="m-exc02">-</td>
+      <td>Cierre de bocatomas de canales agricolas</td>
+    </tr>
+  </table>
+
+  <h2>3. Grafico A: Curva de paso en monitoreo (mg/L vs Horas)</h2>
+  <p class="nota">Azul: Concentracion C(t) | Rojo punteado: 1.5 mg/L | Naranjo: 0.6 mg/L | Verde: 0.2 mg/L (NCh 1333)</p>
+  <canvas id="chartTiempo"></canvas>
+
+  <h2>4. Grafico B: Avance de la pluma en el agua (mg/L vs Kilometros)</h2>
+  <p class="nota">Azul: t=4h | Morado: t=8h | Verde: t=12h | Rojo: t=18h</p>
+  <canvas id="chartEspacio"></canvas>
+
+  <h2>5. Grafico C: Metal acumulado en el sedimento del fondo (Indice acumulado vs Kilometros)</h2>
+  <p class="nota">Cafe: Integral de k*C(x,t)dt en 48 horas. Muestra donde queda depositado el metal que "desaparece" del agua.</p>
+  <canvas id="chartSedimento"></canvas>
+
+  <hr>
+  <p class="nota">
+    Nota metodologica: Modelo 1D por diferencias finitas explicitas (Upwind + Centrado) con paso temporal automatico por criterio CFL.
+    Los valores de referencia corresponden a umbrales operacionales de Manganeso (Mn) en agua potable y norma chilena NCh 1333 para riego.
+  </p>
+
   <script>
+    function cargarEscenario(tipo) {
+      if (tipo === "real") {
+        document.getElementById("u").value = 1.4;
+        document.getElementById("D").value = 25;
+        document.getElementById("k").value = 2.2;
+        document.getElementById("C0").value = 83;
+        document.getElementById("dur").value = 8;
+        document.getElementById("xmon").value = 35;
+      } else if (tipo === "estiaje") {
+        document.getElementById("u").value = 0.8;
+        document.getElementById("D").value = 15;
+        document.getElementById("k").value = 2.5;
+        document.getElementById("C0").value = 110;
+        document.getElementById("dur").value = 8;
+        document.getElementById("xmon").value = 35;
+      } else if (tipo === "deshielo") {
+        document.getElementById("u").value = 2.2;
+        document.getElementById("D").value = 45;
+        document.getElementById("k").value = 1.5;
+        document.getElementById("C0").value = 50;
+        document.getElementById("dur").value = 8;
+        document.getElementById("xmon").value = 35;
+      }
+      simular();
+    }
+
     function drawChart(canvasId, seriesList, xMax, xUnit, refLines) {
       const canvas = document.getElementById(canvasId);
       const dpr = window.devicePixelRatio || 1;
@@ -106,21 +188,23 @@
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const padL = 44, padR = 14, padT = 14, padB = 30;
+      const padL = 46, padR = 14, padT = 14, padB = 28;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
       let yMax = 2.0;
       seriesList.forEach(s => s.pts.forEach(p => { if (p.y > yMax) yMax = p.y; }));
-      yMax *= 1.12;
+      yMax *= 1.1;
 
       const xToPx = x => padL + (x / xMax) * plotW;
       const yToPx = y => padT + plotH - (y / yMax) * plotH;
 
-      ctx.clearRect(0, 0, w, h);
-      ctx.font = "11px system-ui, sans-serif";
-      ctx.strokeStyle = "rgba(148,163,184,0.18)";
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.font = "11px Arial, sans-serif";
+      ctx.strokeStyle = "#cccccc";
+      ctx.fillStyle = "#000000";
       ctx.lineWidth = 1;
 
       // Grilla Y
@@ -129,7 +213,7 @@
         const py = yToPx(yVal);
         ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
         ctx.textAlign = "right";
-        ctx.fillText(yVal.toFixed(1), padL - 6, py + 4);
+        ctx.fillText(yVal.toFixed(1), padL - 5, py + 4);
       }
 
       // Grilla X
@@ -138,17 +222,25 @@
         const px = xToPx(xVal);
         ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + plotH); ctx.stroke();
         ctx.textAlign = "center";
-        ctx.fillText(xVal.toFixed(0) + xUnit, px, h - 10);
+        ctx.fillText(xVal.toFixed(0) + xUnit, px, h - 8);
       }
 
-      // Líneas de referencia
+      // Ejes negros
+      ctx.strokeStyle = "#000000";
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(padL, padT + plotH);
+      ctx.lineTo(w - padR, padT + plotH);
+      ctx.stroke();
+
+      // Lineas de referencia
       (refLines || []).forEach(r => {
         if (r.y <= yMax) {
           const py = yToPx(r.y);
           ctx.save();
           ctx.strokeStyle = r.color;
-          ctx.setLineDash([5, 4]);
-          ctx.lineWidth = 1.4;
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.3;
           ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
           ctx.restore();
         }
@@ -165,14 +257,6 @@
           if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         });
         ctx.stroke();
-
-        if (s.fill) {
-          ctx.lineTo(xToPx(s.pts[s.pts.length - 1].x), padT + plotH);
-          ctx.lineTo(xToPx(s.pts[0].x), padT + plotH);
-          ctx.closePath();
-          ctx.fillStyle = s.fill;
-          ctx.fill();
-        }
       });
     }
 
@@ -198,10 +282,11 @@
       const idxMon = Math.round((xMonKm * 1000) / dx);
 
       let C = new Float64Array(nx), Cnext = new Float64Array(nx);
+      let Sed = new Float64Array(nx); // Acumulacion en sedimento
       const ptsTiempo = [];
       const snapHoras = [4, 8, 12, 18];
       const snaps = {};
-      let peak = 0, tPeakH = 0, exc15 = 0, exc06 = 0;
+      let peak = 0, tPeakH = 0, exc15 = 0, exc06 = 0, exc02 = 0;
       const step = Math.max(1, Math.floor(nt / 140));
 
       for (let n = 0; n < nt; n++) {
@@ -211,17 +296,23 @@
         for (let i = 1; i < nx - 1; i++) {
           const adv = u * (C[i] - C[i - 1]) / dx;
           const dif = D * (C[i + 1] - 2 * C[i] + C[i - 1]) / (dx * dx);
-          const val = C[i] + dt * (-adv + dif - k * C[i]);
+          const dec = k * C[i];
+          const val = C[i] + dt * (-adv + dif - dec);
           Cnext[i] = val > 0 ? val : 0;
+          Sed[i] += dec * dt;
         }
         Cnext[0] = C[0];
         Cnext[nx - 1] = Cnext[nx - 2];
+        Sed[0] += k * C[0] * dt;
+        Sed[nx - 1] = Sed[nx - 2];
+
         const tmp = C; C = Cnext; Cnext = tmp;
 
         const cMon = C[idxMon];
         if (cMon > peak) { peak = cMon; tPeakH = tH; }
         if (cMon > 1.5) exc15 += dt;
         if (cMon > 0.6) exc06 += dt;
+        if (cMon > 0.2) exc02 += dt;
         if (n % step === 0) ptsTiempo.push({ x: tH, y: cMon });
 
         for (let j = 0; j < snapHoras.length; j++) {
@@ -233,23 +324,30 @@
       }
 
       document.getElementById("m-peak").textContent = peak.toFixed(2) + " mg/L";
+      document.getElementById("m-tpeak").textContent = peak > 0.01 ? tPeakH.toFixed(1) + " h" : "No llega";
       document.getElementById("m-exc15").textContent = (exc15 / 3600).toFixed(1) + " h";
       document.getElementById("m-exc06").textContent = (exc06 / 3600).toFixed(1) + " h";
-      document.getElementById("m-tpeak").textContent = peak > 0.01 ? tPeakH.toFixed(1) + " h" : "No llega";
+      document.getElementById("m-exc02").textContent = (exc02 / 3600).toFixed(1) + " h";
 
       drawChart("chartTiempo", [
-        { pts: ptsTiempo, color: "#38bdf8", fill: "rgba(56,189,248,0.16)" }
+        { pts: ptsTiempo, color: "#0000ff" }
       ], T_horas, "h", [
-        { y: 1.5, color: "#ef4444" },
-        { y: 0.6, color: "#f59e0b" }
+        { y: 1.5, color: "#ff0000" },
+        { y: 0.6, color: "#ff8800" },
+        { y: 0.2, color: "#008000" }
       ]);
 
-      const cols = ["#38bdf8", "#a78bfa", "#34d399", "#fb7185"];
+      const cols = ["#0000ff", "#800080", "#008000", "#ff0000"];
       drawChart("chartEspacio", snapHoras.map((sh, idx) => ({
         pts: snaps[sh] || [], color: cols[idx]
       })), L / 1000, "km", [
-        { y: 1.5, color: "#ef4444" }
+        { y: 1.5, color: "#ff0000" }
       ]);
+
+      const ptsSed = Array.from(Sed, (y, i) => ({ x: (i * dx) / 1000, y }));
+      drawChart("chartSedimento", [
+        { pts: ptsSed, color: "#8b4513" }
+      ], L / 1000, "km", []);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
