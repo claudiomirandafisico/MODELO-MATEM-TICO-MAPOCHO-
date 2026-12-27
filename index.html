@@ -28,13 +28,20 @@
     }
     th { background-color: #e0e0e0; }
     input[type="range"] { width: 100%; }
-    button {
+    button, select {
       font-family: Arial, sans-serif;
       font-size: 12px;
       padding: 4px 8px;
       margin-right: 6px;
       margin-bottom: 6px;
       cursor: pointer;
+    }
+    .panel-anim {
+      border: 1px solid #000000;
+      background-color: #f4f4f4;
+      padding: 10px;
+      max-width: 820px;
+      margin-bottom: 12px;
     }
     canvas {
       border: 1px solid #000000;
@@ -171,7 +178,40 @@
     </tr>
   </table>
 
-  <h2>3. Resultados en estaciones clave (incluyendo llegada al Oceano Pacifico)</h2>
+  <h2>3. Control de Tiempo (Animacion de 0 a 7 dias)</h2>
+  <div class="panel-anim">
+    <button id="btn-play" onclick="togglePlay()"><b>&#9654; Reproducir tiempo</b></button>
+    <button onclick="reiniciarAnim()">&#8634; Reiniciar (t = 0)</button>
+    Velocidad:
+    <select id="vel-anim" onchange="actualizarVelocidad()">
+      <option value="180">Lenta (1x)</option>
+      <option value="90" selected>Normal (2x)</option>
+      <option value="35">Rapida (5x)</option>
+    </select>
+    <br><br>
+    <b>Tiempo actual: <span id="lbl-tiempo">Dia 0, Hora 0 (t = 0 h)</span></b><br>
+    <input type="range" id="slider-tiempo" min="0" max="168" step="1" value="0" oninput="irAHora(this.value)">
+    <div style="margin-top:6px;">
+      <b>Acumulado hasta este instante:</b>
+      Metal llegado al mar: <b id="live-mar">0.0 kg</b> &nbsp;|&nbsp;
+      Metal depositado en el fondo del rio: <b id="live-sed">0.0 kg</b> &nbsp;|&nbsp;
+      Concentracion en desembocadura: <b id="live-cmar">0.000 mg/L</b>
+    </div>
+  </div>
+
+  <h2>4. Grafico A: Avance de la pluma en el agua (0 a 200 km)</h2>
+  <p class="nota">Azul: Concentracion C(x) en el instante actual | Lineas verticales: km 35 (San Enrique) y km 105 (Confluencia Maipo)</p>
+  <canvas id="chartEspacio"></canvas>
+
+  <h2>5. Grafico B: Daño acumulado en el sedimento del fondo (kg por km de rio)</h2>
+  <p class="nota">Cafe: Metal que va quedando depositado en el lecho a medida que pasan los dias.</p>
+  <canvas id="chartSedimento"></canvas>
+
+  <h2>6. Grafico C: Curva de llegada al Oceano Pacifico (km 200, mg/L vs Horas)</h2>
+  <p class="nota">Azul: Concentracion entrando al mar hasta el tiempo actual | Gris: proyeccion total | Verde: 0.2 mg/L (NCh 1333)</p>
+  <canvas id="chartMar"></canvas>
+
+  <h2>7. Resumen total en estaciones clave (Horizonte 7 dias)</h2>
   <table>
     <tr>
       <th>Estacion</th>
@@ -203,7 +243,7 @@
     </tr>
   </table>
 
-  <h2>4. Balance de masa cerrado (en 168 horas / 7 dias)</h2>
+  <h2>8. Balance de masa cerrado al final de los 7 dias (168 h)</h2>
   <table>
     <tr>
       <th>Destino de la masa de metal</th>
@@ -237,18 +277,6 @@
     </tr>
   </table>
 
-  <h2>5. Grafico A: Curva de contaminacion en la desembocadura al mar (km 200)</h2>
-  <p class="nota">Azul: Concentracion C(t) en mg/L al entrar al oceano | Verde punteado: 0.2 mg/L (NCh 1333)</p>
-  <canvas id="chartMar"></canvas>
-
-  <h2>6. Grafico B: Avance espacial de la pluma (0 a 200 km)</h2>
-  <p class="nota">Azul: t=12h | Morado: t=24h | Verde: t=48h | Rojo: t=72h | Lineas verticales: km 35 (San Enrique) y km 105 (Maipo)</p>
-  <canvas id="chartEspacio"></canvas>
-
-  <h2>7. Grafico C: Carga de metal depositado en el sedimento del fondo (kg por km de rio)</h2>
-  <p class="nota">Cafe: Muestra donde se concentra el pasivo ambiental que queda en el lecho del rio tras 7 dias.</p>
-  <canvas id="chartSedimento"></canvas>
-
   <p class="nota">
     <b>Nota de precision:</b> Discretizacion espacial dx = 1 km (201 nodos), horizonte temporal 168 h, paso temporal automatico por criterio CFL + difusion.
     Geometria media referencial: Tramo 1 (W=12 m, S=0.030, n=0.045), Tramo 2 (W=25 m, S=0.008, n=0.035), Tramo 3 (W=80 m, S=0.003, n=0.030).
@@ -260,6 +288,19 @@
   </div>
 
   <script>
+    // Memoria de cuadros por hora (0 a 168 h) para la animacion
+    let framesC = [];
+    let framesSed = [];
+    let framesMarKg = [];
+    let framesSedKg = [];
+    let serieMarCompleta = [];
+    let maxYEspacio = 100;
+    let maxYSed = 10;
+    let maxYMar = 0.25;
+
+    let horaActual = 0;
+    let animTimer = null;
+
     function setVals(q1, qext, qm, ph, vs, fD, c01, dur1, c02, t2) {
       document.getElementById("q1").value = q1;
       document.getElementById("qext").value = qext;
@@ -274,6 +315,7 @@
     }
 
     function cargarEscenario(tipo) {
+      pausarAnim();
       if (tipo === "real") setVals(10, 2, 85, 7.6, 1.0, 1.0, 85, 8, 25, 24);
       else if (tipo === "estiaje") setVals(4.5, 2, 30, 7.8, 1.2, 1.0, 120, 8, 35, 24);
       else if (tipo === "deshielo") setVals(28, 3, 180, 7.2, 0.8, 1.2, 50, 8, 15, 24);
@@ -283,21 +325,17 @@
     function manningFischer(Q, W, S, n, fD, ph, vs) {
       const g = 9.81;
       const Qsafe = Math.max(Q, 0.5);
-      // Ecuacion de Manning para canal ancho rectangular
       const h = Math.pow((Qsafe * n) / (W * Math.sqrt(S)), 0.6);
       const u = Qsafe / (W * h);
       const uStar = Math.sqrt(g * h * S);
-      // Formula empirica de Fischer acotada a rangos fisicos de rios chilenos
       let D = 0.011 * (u * u * W * W) / (h * uStar) * fD;
       D = Math.min(Math.max(D, 5.0), 250.0);
-      // Tasa efectiva: precipitacion dependiente de pH + sedimentacion gravitacional (vs / h)
       const kChem = 1.8e-5 / (1 + Math.exp(-(ph - 6.8) * 1.6));
       const kSettling = vs / h;
-      const kEff = kChem + kSettling;
-      return { Q: Qsafe, h, u, D, kEff, A: W * h };
+      return { Q: Qsafe, h, u, D, kEff: kChem + kSettling, A: W * h };
     }
 
-    function drawChart(canvasId, seriesList, xMax, xUnit, refLines, vLines) {
+    function drawChart(canvasId, seriesList, xMax, xUnit, yMaxFixed, refLines, vLines, curLineX) {
       const canvas = document.getElementById(canvasId);
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth || 320;
@@ -307,13 +345,10 @@
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const padL = 50, padR = 14, padT = 14, padB = 28;
+      const padL = 52, padR = 14, padT = 14, padB = 28;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
-
-      let yMax = 0.25;
-      seriesList.forEach(s => s.pts.forEach(p => { if (p.y > yMax) yMax = p.y; }));
-      yMax *= 1.15;
+      const yMax = yMaxFixed;
 
       const xToPx = x => padL + (x / xMax) * plotW;
       const yToPx = y => padT + plotH - (y / yMax) * plotH;
@@ -351,6 +386,15 @@
         ctx.restore();
       });
 
+      if (curLineX !== undefined) {
+        const px = xToPx(curLineX);
+        ctx.save();
+        ctx.strokeStyle = "#ff0000";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + plotH); ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.strokeStyle = "#000000";
       ctx.beginPath();
       ctx.moveTo(padL, padT);
@@ -373,7 +417,7 @@
       seriesList.forEach(s => {
         if (!s.pts.length) return;
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = s.width || 2;
         ctx.beginPath();
         s.pts.forEach((p, idx) => {
           const px = xToPx(p.x), py = yToPx(p.y);
@@ -381,6 +425,79 @@
         });
         ctx.stroke();
       });
+    }
+
+    function dibujarCuadro(h) {
+      horaActual = parseInt(h, 10);
+      document.getElementById("slider-tiempo").value = horaActual;
+
+      const dias = Math.floor(horaActual / 24);
+      const hrs = horaActual % 24;
+      document.getElementById("lbl-tiempo").textContent = `Dia ${dias}, Hora ${hrs} (t = ${horaActual} h)`;
+
+      const cFrame = framesC[horaActual] || [];
+      const sedFrame = framesSed[horaActual] || [];
+      const marKg = framesMarKg[horaActual] || 0;
+      const sedKg = framesSedKg[horaActual] || 0;
+      const cMarActual = cFrame.length ? cFrame[200] : 0;
+
+      document.getElementById("live-mar").textContent = marKg.toFixed(1) + " kg";
+      document.getElementById("live-sed").textContent = sedKg.toFixed(1) + " kg";
+      document.getElementById("live-cmar").textContent = cMarActual.toFixed(3) + " mg/L";
+
+      const ptsEsp = cFrame.map((y, i) => ({ x: i, y }));
+      drawChart("chartEspacio", [{ pts: ptsEsp, color: "#0000ff" }], 200, "km", maxYEspacio, [], [35, 105]);
+
+      const ptsSed = sedFrame.map((y, i) => ({ x: i, y }));
+      drawChart("chartSedimento", [{ pts: ptsSed, color: "#8b4513" }], 200, "km", maxYSed, [], [35, 105]);
+
+      const ptsMarParcial = serieMarCompleta.filter(p => p.x <= horaActual);
+      drawChart("chartMar", [
+        { pts: serieMarCompleta, color: "#cccccc", width: 1.5 },
+        { pts: ptsMarParcial, color: "#0000ff", width: 2.2 }
+      ], 168, "h", maxYMar, [{ y: 0.2, color: "#008000" }], [], horaActual);
+    }
+
+    function togglePlay() {
+      if (animTimer) {
+        pausarAnim();
+      } else {
+        if (horaActual >= 168) horaActual = 0;
+        const ms = parseInt(document.getElementById("vel-anim").value, 10);
+        document.getElementById("btn-play").innerHTML = "<b>&#10074;&#10074; Pausar</b>";
+        animTimer = setInterval(() => {
+          if (horaActual >= 168) {
+            pausarAnim();
+            return;
+          }
+          dibujarCuadro(horaActual + 1);
+        }, ms);
+      }
+    }
+
+    function pausarAnim() {
+      if (animTimer) {
+        clearInterval(animTimer);
+        animTimer = null;
+      }
+      document.getElementById("btn-play").innerHTML = "<b>&#9654; Reproducir tiempo</b>";
+    }
+
+    function actualizarVelocidad() {
+      if (animTimer) {
+        pausarAnim();
+        togglePlay();
+      }
+    }
+
+    function reiniciarAnim() {
+      pausarAnim();
+      dibujarCuadro(0);
+    }
+
+    function irAHora(h) {
+      pausarAnim();
+      dibujarCuadro(h);
     }
 
     function simular() {
@@ -406,7 +523,6 @@
       document.getElementById("val-c02").textContent = c02.toFixed(0);
       document.getElementById("val-t2").textContent = t2.toFixed(0) + " h";
 
-      // Parametros hidraulicos por tramo
       const tr1 = manningFischer(q1, 12, 0.030, 0.045, fD, ph, vs);
       const tr2 = manningFischer(q1 - qext, 25, 0.008, 0.035, fD, ph, vs);
       const tr3 = manningFischer(tr2.Q + qmaipo, 80, 0.003, 0.030, fD, ph, vs);
@@ -420,7 +536,7 @@
       };
       fillTr("t1", tr1); fillTr("t2", tr2); fillTr("t3", tr3);
 
-      const L = 200000, dx = 1000, nx = 201; // 0 a 200 km
+      const dx = 1000, nx = 201;
       const idx35 = 35, idx105 = 105;
       const T_horas = 168, T_seg = T_horas * 3600;
 
@@ -432,10 +548,11 @@
       let C = new Float64Array(nx), Cnext = new Float64Array(nx);
       let sedKgKm = new Float64Array(nx);
 
-      const ptsMar = [];
-      const snapHoras = [12, 24, 48, 72];
-      const snaps = {};
-      const step = Math.max(1, Math.floor(nt / 160));
+      framesC = [];
+      framesSed = [];
+      framesMarKg = [];
+      framesSedKg = [];
+      serieMarCompleta = [];
 
       const stats = {
         35: { tf: -1, tp: 0, pk: 0, ex: 0 },
@@ -445,11 +562,11 @@
 
       let masaInKg = 0, masaMarKg = 0, masaSedKg = 0, masaExtKg = 0;
       const factorDil = tr2.Q / tr3.Q;
+      let proximaHora = 0;
 
       for (let n = 0; n < nt; n++) {
         const tS = n * dt, tH = tS / 3600;
 
-        // Doble pulso en x = 0
         let cIn = 0;
         if (tH <= dur1) cIn += c01;
         if (tH >= t2 && tH <= t2 + 6) cIn += c02;
@@ -458,7 +575,6 @@
 
         for (let i = 1; i < nx - 1; i++) {
           if (i === idx105) {
-            // Confluencia Maipo: dilucion instantanea por conservacion de flujo
             Cnext[i] = C[i - 1] * factorDil;
           } else {
             const tr = i < idx35 ? tr1 : (i < idx105 ? tr2 : tr3);
@@ -473,7 +589,6 @@
             masaSedKg += dmSed;
           }
         }
-        // Masa desviada en extraccion (nodo km 35)
         masaExtKg += qext * C[idx35] * dt * 1e-3;
 
         Cnext[0] = C[0];
@@ -482,7 +597,6 @@
 
         masaMarKg += tr3.Q * C[nx - 1] * dt * 1e-3;
 
-        // Registrar estadisticas en km 35, 105 y 200
         [35, 105, 200].forEach(km => {
           const val = C[km];
           const st = stats[km];
@@ -491,17 +605,21 @@
           if (val > 0.2) st.ex += dt;
         });
 
-        if (n % step === 0) ptsMar.push({ x: tH, y: C[200] });
-
-        for (let j = 0; j < snapHoras.length; j++) {
-          const sh = snapHoras[j];
-          if (!snaps[sh] && tH >= sh) {
-            snaps[sh] = Array.from(C, (y, i) => ({ x: i, y }));
-          }
+        while (proximaHora <= T_horas && tH >= proximaHora) {
+          framesC.push(Array.from(C));
+          framesSed.push(Array.from(sedKgKm));
+          framesMarKg.push(masaMarKg);
+          framesSedKg.push(masaSedKg);
+          serieMarCompleta.push({ x: proximaHora, y: C[200] });
+          proximaHora++;
         }
       }
 
-      // Masa aun en transito en el rio al final de las 168 h
+      // Escalas fijas para que la animacion no salte
+      maxYEspacio = Math.max(c01, c02, 10) * 1.1;
+      maxYSed = Math.max(...sedKgKm, 1) * 1.15;
+      maxYMar = Math.max(stats[200].pk, 0.25) * 1.15;
+
       let masaRemKg = 0;
       for (let i = 1; i < nx - 1; i++) {
         const tr = i < idx35 ? tr1 : (i < idx105 ? tr2 : tr3);
@@ -528,24 +646,14 @@
       document.getElementById("b-rem").textContent = masaRemKg.toFixed(1) + " kg";
       document.getElementById("b-rem-p").textContent = pct(masaRemKg);
 
-      drawChart("chartMar", [
-        { pts: ptsMar, color: "#0000ff" }
-      ], T_horas, "h", [{ y: 0.2, color: "#008000" }], []);
-
-      const cols = ["#0000ff", "#800080", "#008000", "#ff0000"];
-      drawChart("chartEspacio", snapHoras.map((sh, idx) => ({
-        pts: snaps[sh] || [], color: cols[idx]
-      })), 200, "km", [], [35, 105]);
-
-      const ptsSed = Array.from(sedKgKm, (y, i) => ({ x: i, y }));
-      drawChart("chartSedimento", [
-        { pts: ptsSed, color: "#8b4513" }
-      ], 200, "km", [], [35, 105]);
+      dibujarCuadro(horaActual);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
-      document.querySelectorAll("input[type='range']").forEach(el => el.addEventListener("input", simular));
-      window.addEventListener("resize", simular);
+      document.querySelectorAll("table input[type='range']").forEach(el => {
+        el.addEventListener("input", () => { pausarAnim(); simular(); });
+      });
+      window.addEventListener("resize", () => dibujarCuadro(horaActual));
       simular();
     });
   </script>
